@@ -1,0 +1,58 @@
+# Run the chat stack with Docker Compose (or `podman compose`), as an alternative to podman/up.sh.
+#
+#   docker compose up -d --build       # UI on http://localhost:8501, API on http://localhost:8000/v1
+#   docker compose logs -f vllm        # first start downloads the model and warms up (~1-2 min)
+#   docker compose down                # stop; add -v to also delete the downloaded models
+#
+# Settings can be overridden from the shell or a .env file next to this file, e.g.
+#   MODEL=Qwen/Qwen2.5-1.5B-Instruct DTYPE=bfloat16 docker compose up -d
+# On Intel/AMD hosts use VLLM_IMAGE=docker.io/vllm/vllm-openai-cpu:v0.34.0-x86_64
+
+name: llm-chat
+
+services:
+  vllm:
+    image: ${VLLM_IMAGE:-docker.io/vllm/vllm-openai-cpu:v0.34.0-arm64}
+    # The image's entrypoint is `vllm serve`; these are its arguments.
+    command:
+      - --model=${MODEL:-Qwen/Qwen2.5-0.5B-Instruct}
+      - --served-model-name=${MODEL:-Qwen/Qwen2.5-0.5B-Instruct}
+      - --max-model-len=${MAX_MODEL_LEN:-4096}
+      # float16: CPUs without BF16 (e.g. Apple M1) are very slow with the bfloat16 default,
+      # and float32 doubles memory. Use bfloat16 on Graviton 3+, Apple M2+, recent Xeon.
+      - --dtype=${DTYPE:-float16}
+    environment:
+      VLLM_CPU_KVCACHE_SPACE: ${KV_CACHE_GIB:-1}   # GiB reserved for the KV cache
+      HF_TOKEN: ${HF_TOKEN:-}                      # only needed for gated models
+    ports:
+      - "8000:8000"
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+    shm_size: 1g
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15m          # model download + warm-up; failures don't count until it's up
+    restart: unless-stopped
+
+  ui:
+    build: ./ui
+    image: localhost/llm-chat-ui:0.1.0
+    environment:
+      LLM_API_URL: http://vllm:8000
+      SYSTEM_PROMPT: ${SYSTEM_PROMPT:-You are a helpful, concise assistant.}
+      HOME: /tmp                     # writable; the root filesystem is read-only
+    ports:
+      - "8501:8501"
+    depends_on:
+      vllm:
+        condition: service_healthy   # start the UI only once the model is loaded
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+
+volumes:
+  hf-cache:

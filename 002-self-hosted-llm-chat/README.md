@@ -37,6 +37,18 @@ curl localhost:8000/v1/models                      # OpenAI-compatible API
 Settings via environment: `MODEL`, `DTYPE`, `MAX_MODEL_LEN`, `KV_CACHE_GIB`, `VLLM_IMAGE`
 (use the `-x86_64` tag on Intel/AMD), `ENGINE=docker`.
 
+### Or with Docker Compose
+
+[`compose.yaml`](compose.yaml) runs the same two services. The UI starts only once vLLM's health
+check passes, and models are kept in a named volume.
+
+```bash
+docker compose up -d --build                  # or: podman compose up -d --build
+docker compose logs -f vllm                   # watch the model load
+docker compose down                           # add -v to also delete the downloaded models
+MODEL=Qwen/Qwen2.5-1.5B-Instruct docker compose up -d   # same variables as podman/up.sh
+```
+
 ## Phase 2: Kubernetes with Helm
 
 The chart is in [`chart/llm-chat`](chart/llm-chat).
