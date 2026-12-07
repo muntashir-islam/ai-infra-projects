@@ -1,0 +1,26 @@
+{
+  "label": "sglang-cpu (kubernetes, 2 vCPU)",
+  "url": "http://localhost:30001",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "max_tokens": 128,
+  "results": [
+    {
+      "concurrency": 1,
+      "requests": 8,
+      "ttft_p50": 0.46402762499999284,
+      "ttft_p95": 0.5407133920999988,
+      "tps_per_request": 5.268389056215778,
+      "total_tps": 5.204464027369789,
+      "wall": 196.75417
+    },
+    {
+      "concurrency": 4,
+      "requests": 8,
+      "ttft_p50": 0.9494676879999986,
+      "ttft_p95": 1.4369001290499952,
+      "tps_per_request": 4.96930644879456,
+      "total_tps": 19.264087193130713,
+      "wall": 53.15590558400001
+    }
+  ]
+}

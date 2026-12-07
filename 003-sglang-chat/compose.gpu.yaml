@@ -1,0 +1,22 @@
+# Override for an NVIDIA GPU host (needs the NVIDIA driver + NVIDIA Container Toolkit).
+#   docker compose -f compose.yaml -f compose.gpu.yaml up -d --build
+# Not tested yet: written for a future GPU machine.
+services:
+  sglang:
+    image: ${SGLANG_IMAGE:-docker.io/lmsysorg/sglang:v1.0.0-runtime}
+    entrypoint: ["python3", "-m", "sglang.launch_server"]
+    command:
+      - --model-path=${MODEL:-Qwen/Qwen2.5-1.5B-Instruct}
+      - --context-length=${CONTEXT_LENGTH:-8192}
+      - --mem-fraction-static=${MEM_FRACTION:-0.85}   # share of GPU memory for weights + KV cache
+      - --host=0.0.0.0
+      - --port=30000
+    mem_limit: ${MEMORY:-16g}
+    shm_size: 8g
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

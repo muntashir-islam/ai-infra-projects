@@ -1,0 +1,15 @@
+SGLang is loading {{ .Values.sglang.model }} (about a minute after the first download):
+
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "sglang-chat.fullname" . }}-sglang --timeout=15m
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "sglang-chat.fullname" . }}-sglang | grep max_total_num_tokens
+
+{{- if eq .Values.ui.service.type "NodePort" }}
+
+Chat UI: http://<node-ip>:{{ .Values.ui.service.nodePort | default "<nodePort>" }}
+         or: kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "sglang-chat.fullname" . }}-ui 8503:{{ .Values.ui.service.port }}
+{{- else }}
+
+Chat UI: kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "sglang-chat.fullname" . }}-ui 8503:{{ .Values.ui.service.port }}
+{{- end }}
+API (in-cluster): {{ include "sglang-chat.engineUrl" . }}/v1
+Smoke test:       helm test {{ .Release.Name }} -n {{ .Release.Namespace }}

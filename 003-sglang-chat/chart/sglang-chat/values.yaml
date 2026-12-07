@@ -1,0 +1,58 @@
+# -- SGLang inference server (OpenAI-compatible API on port 30000)
+sglang:
+  image:
+    repository: docker.io/lmsysorg/sglang
+    tag: v1.0.0-arm64-cpu         # v1.0.0-xeon on Intel/AMD CPUs; v1.0.0-runtime on NVIDIA GPUs (values-gpu.yaml)
+    pullPolicy: IfNotPresent
+  # The CPU images have no entrypoint and keep Python in /opt/.venv; the CUDA image uses python3.
+  command: ["/opt/.venv/bin/python", "-m", "sglang.launch_server"]
+  model: Qwen/Qwen2.5-0.5B-Instruct
+  device: cpu                     # cpu | cuda
+  dtype: float16                  # float16 on CPUs without BF16 (Apple M1); bfloat16 elsewhere; "auto" on GPUs
+  contextLength: 4096
+  # SGLang sizes its KV pool from memory that is free when it starts (including page cache of
+  # the model files), so it varies run to run. A high fraction plus an explicit token cap gives
+  # a predictable pool. Pool memory is about 12 KiB per token for this model.
+  memFractionStatic: 0.85
+  maxTotalTokens: 32768
+  extraArgs: []                   # e.g. ["--enable-torch-compile"]
+  # Optional API key (SGLang's --api-key). Set a value (a Secret is created) or reference an
+  # existing Secret with key "api-key".
+  apiKey: ""
+  existingApiKeySecret: ""
+  hfTokenSecret: ""               # existing Secret with key "token", for gated models
+  shmSize: 1Gi
+  modelCache:
+    type: emptyDir                # emptyDir | hostPath | pvc
+    hostPath: /var/lib/llm-chat/hf-cache
+    pvc:
+      size: 10Gi
+      storageClassName: ""
+      accessMode: ReadWriteOnce
+  # SGLang reads the memory limit (cgroup memory.max) to size itself, so always set one.
+  resources:
+    requests: {cpu: "1", memory: 5Gi}
+    limits: {memory: 6Gi}         # no CPU limit: throttling hurts token latency
+  startupProbe:
+    periodSeconds: 10
+    failureThreshold: 90          # 15 minutes for model download + load
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -- Streamlit chat UI (the image from project 002, unchanged)
+ui:
+  image:
+    repository: localhost/llm-chat-ui
+    tag: 0.1.0
+    pullPolicy: IfNotPresent
+  systemPrompt: "You are a helpful, concise assistant."
+  service:
+    type: NodePort
+    port: 80
+    nodePort: 30852               # 30851 is project 002's UI
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
+  nodeSelector: {}
+  tolerations: []

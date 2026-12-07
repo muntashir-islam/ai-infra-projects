@@ -1,0 +1,108 @@
+{{- $sel := dict "root" . "component" "sglang" -}}
+{{- $apiKeySecret := include "sglang-chat.apiKeySecret" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sglang-chat.fullname" . }}-sglang
+  labels: {{- include "sglang-chat.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sglang
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # one model replica at a time: a rolling update would need 2x the memory
+  selector:
+    matchLabels: {{- include "sglang-chat.selector" $sel | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "sglang-chat.selector" $sel | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: sglang
+          image: "{{ .Values.sglang.image.repository }}:{{ .Values.sglang.image.tag }}"
+          imagePullPolicy: {{ .Values.sglang.image.pullPolicy }}
+          command: {{- toYaml .Values.sglang.command | nindent 12 }}
+          args:
+            - --model-path={{ .Values.sglang.model }}
+            - --device={{ .Values.sglang.device }}
+            - --dtype={{ .Values.sglang.dtype }}
+            - --context-length={{ .Values.sglang.contextLength }}
+            - --mem-fraction-static={{ .Values.sglang.memFractionStatic }}
+            {{- with .Values.sglang.maxTotalTokens }}
+            - --max-total-tokens={{ . }}
+            {{- end }}
+            - --host=0.0.0.0
+            - --port=30000
+            {{- if $apiKeySecret }}
+            - --api-key=$(SGLANG_API_KEY)
+            {{- end }}
+            {{- range .Values.sglang.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            {{- if $apiKeySecret }}
+            - name: SGLANG_API_KEY
+              valueFrom:
+                secretKeyRef: {name: {{ $apiKeySecret }}, key: api-key}
+            {{- end }}
+            {{- if .Values.sglang.hfTokenSecret }}
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.sglang.hfTokenSecret }}, key: token}
+            {{- end }}
+            - {name: PYTHONUNBUFFERED, value: "1"}
+          ports:
+            - {name: http, containerPort: 30000}
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: {{ .Values.sglang.startupProbe.periodSeconds }}
+            failureThreshold: {{ .Values.sglang.startupProbe.failureThreshold }}
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources: {{- toYaml .Values.sglang.resources | nindent 12 }}
+          volumeMounts:
+            - {name: model-cache, mountPath: /root/.cache/huggingface}
+            - {name: shm, mountPath: /dev/shm}
+      volumes:
+        - name: model-cache
+          {{- if eq .Values.sglang.modelCache.type "pvc" }}
+          persistentVolumeClaim:
+            claimName: {{ include "sglang-chat.fullname" . }}-model-cache
+          {{- else if eq .Values.sglang.modelCache.type "hostPath" }}
+          hostPath:
+            path: {{ .Values.sglang.modelCache.hostPath }}
+            type: DirectoryOrCreate
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: shm
+          emptyDir: {medium: Memory, sizeLimit: {{ .Values.sglang.shmSize }}}
+      {{- with .Values.sglang.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.sglang.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.sglang.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "sglang-chat.fullname" . }}-sglang
+  labels: {{- include "sglang-chat.labels" . | nindent 4 }}
+    app.kubernetes.io/component: sglang
+spec:
+  type: ClusterIP
+  selector: {{- include "sglang-chat.selector" $sel | nindent 4 }}
+  ports:
+    - {name: http, port: 30000, targetPort: http}

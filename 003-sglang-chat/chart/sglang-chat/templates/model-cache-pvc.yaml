@@ -1,0 +1,17 @@
+{{- if eq .Values.sglang.modelCache.type "pvc" }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "sglang-chat.fullname" . }}-model-cache
+  labels: {{- include "sglang-chat.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep   # keep downloaded models across uninstalls
+spec:
+  accessModes: [{{ .Values.sglang.modelCache.pvc.accessMode }}]
+  {{- with .Values.sglang.modelCache.pvc.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.sglang.modelCache.pvc.size }}
+{{- end }}

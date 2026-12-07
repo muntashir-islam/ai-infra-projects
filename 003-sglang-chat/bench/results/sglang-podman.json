@@ -1,0 +1,26 @@
+{
+  "label": "sglang-cpu (podman, 6 vCPU)",
+  "url": "http://localhost:30000",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "max_tokens": 128,
+  "results": [
+    {
+      "concurrency": 1,
+      "requests": 8,
+      "ttft_p50": 0.18965931250000523,
+      "ttft_p95": 0.206474512949999,
+      "tps_per_request": 12.63928734831834,
+      "total_tps": 12.49058862918447,
+      "wall": 81.981724833
+    },
+    {
+      "concurrency": 4,
+      "requests": 8,
+      "ttft_p50": 0.5311841669999993,
+      "ttft_p95": 0.8876219544000037,
+      "tps_per_request": 10.815952681210641,
+      "total_tps": 41.55695154946014,
+      "wall": 24.640883458000005
+    }
+  ]
+}

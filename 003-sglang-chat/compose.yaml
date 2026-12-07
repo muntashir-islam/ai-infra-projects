@@ -1,0 +1,60 @@
+# SGLang + chat UI with Docker Compose (or `podman compose`).
+#
+#   docker compose up -d --build       # UI http://localhost:8501, API http://localhost:30000/v1
+#   docker compose logs -f sglang      # first start downloads the model (~1 min after that)
+#   docker compose down                # add -v to also delete the downloaded models
+#
+# NVIDIA GPU host:  docker compose -f compose.yaml -f compose.gpu.yaml up -d --build
+# Settings come from the shell or a .env file, e.g. MODEL=Qwen/Qwen2.5-1.5B-Instruct
+
+name: sglang-chat
+
+services:
+  sglang:
+    image: ${SGLANG_IMAGE:-docker.io/lmsysorg/sglang:v1.0.0-arm64-cpu}   # v1.0.0-xeon on Intel/AMD
+    # The CPU image has no entrypoint and keeps Python in /opt/.venv (not on PATH).
+    entrypoint: ["/opt/.venv/bin/python", "-m", "sglang.launch_server"]
+    command:
+      - --model-path=${MODEL:-Qwen/Qwen2.5-0.5B-Instruct}
+      - --device=cpu
+      - --dtype=${DTYPE:-float16}                     # bfloat16 on CPUs with BF16 support
+      - --context-length=${CONTEXT_LENGTH:-4096}
+      - --max-total-tokens=${MAX_TOTAL_TOKENS:-32768} # KV cache pool, shared by all requests
+      - --mem-fraction-static=${MEM_FRACTION:-0.85}   # high fraction + token cap = predictable pool
+      - --host=0.0.0.0
+      - --port=30000
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    ports:
+      - "30000:30000"
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+    shm_size: 1g
+    mem_limit: ${MEMORY:-5g}     # SGLang sizes its memory pools from this limit
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:30000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15m
+    restart: unless-stopped
+
+  ui:
+    build: ../002-self-hosted-llm-chat/ui   # the same UI as project 002, unchanged
+    image: localhost/llm-chat-ui:0.1.0
+    environment:
+      LLM_API_URL: http://sglang:30000
+      SYSTEM_PROMPT: ${SYSTEM_PROMPT:-You are a helpful, concise assistant.}
+      HOME: /tmp
+    ports:
+      - "8501:8501"
+    depends_on:
+      sglang:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+
+volumes:
+  hf-cache:

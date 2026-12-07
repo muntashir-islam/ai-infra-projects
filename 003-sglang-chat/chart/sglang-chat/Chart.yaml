@@ -1,0 +1,7 @@
+apiVersion: v2
+name: sglang-chat
+description: Self-hosted LLM chat - SGLang (OpenAI-compatible API) plus a Streamlit UI
+type: application
+version: 0.1.0
+appVersion: "1.0.0"   # SGLang version
+keywords: [sglang, llm, streamlit, openai-api]

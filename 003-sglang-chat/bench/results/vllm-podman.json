@@ -1,0 +1,26 @@
+{
+  "label": "vllm-cpu (podman, 6 vCPU)",
+  "url": "http://localhost:8000",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "max_tokens": 128,
+  "results": [
+    {
+      "concurrency": 1,
+      "requests": 8,
+      "ttft_p50": 0.08664012500000062,
+      "ttft_p95": 0.09356277729999969,
+      "tps_per_request": 44.33568519466256,
+      "total_tps": 43.22995911312367,
+      "wall": 23.687276625
+    },
+    {
+      "concurrency": 4,
+      "requests": 8,
+      "ttft_p50": 0.29637772949999786,
+      "ttft_p95": 0.2994267771000015,
+      "tps_per_request": 41.707893279529806,
+      "total_tps": 155.1935614374311,
+      "wall": 6.5982118750000005
+    }
+  ]
+}

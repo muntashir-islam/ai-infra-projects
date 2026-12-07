@@ -1,0 +1,76 @@
+{{- $sel := dict "root" . "component" "ui" -}}
+{{- $apiKeySecret := include "sglang-chat.apiKeySecret" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sglang-chat.fullname" . }}-ui
+  labels: {{- include "sglang-chat.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ui
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "sglang-chat.selector" $sel | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "sglang-chat.selector" $sel | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: ui
+          image: "{{ .Values.ui.image.repository }}:{{ .Values.ui.image.tag }}"
+          imagePullPolicy: {{ .Values.ui.image.pullPolicy }}
+          env:
+            - {name: LLM_API_URL, value: {{ include "sglang-chat.engineUrl" . | quote }}}
+            - {name: SYSTEM_PROMPT, value: {{ .Values.ui.systemPrompt | quote }}}
+            - {name: HOME, value: /tmp}
+            {{- if $apiKeySecret }}
+            - name: LLM_API_KEY
+              valueFrom:
+                secretKeyRef: {name: {{ $apiKeySecret }}, key: api-key}
+            {{- end }}
+          ports:
+            - {name: http, containerPort: 8501}
+          readinessProbe:
+            httpGet: {path: /_stcore/health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /_stcore/health, port: http}
+            periodSeconds: 20
+          resources: {{- toYaml .Values.ui.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.ui.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.ui.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "sglang-chat.fullname" . }}-ui
+  labels: {{- include "sglang-chat.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ui
+spec:
+  type: {{ .Values.ui.service.type }}
+  selector: {{- include "sglang-chat.selector" $sel | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.ui.service.port }}
+      targetPort: http
+      {{- if and (eq .Values.ui.service.type "NodePort") .Values.ui.service.nodePort }}
+      nodePort: {{ .Values.ui.service.nodePort }}
+      {{- end }}

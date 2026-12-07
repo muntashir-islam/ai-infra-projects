@@ -1,0 +1,21 @@
+# NVIDIA GPU nodes (needs the NVIDIA device plugin or GPU Operator on the cluster).
+# Not tested yet: written for a future GPU machine.
+#   helm upgrade --install sglang-chat chart/sglang-chat -n sglang-chat --create-namespace -f chart/values-gpu.yaml
+sglang:
+  image:
+    tag: v1.0.0-runtime
+  command: ["python3", "-m", "sglang.launch_server"]
+  device: cuda
+  dtype: auto
+  model: Qwen/Qwen2.5-1.5B-Instruct
+  contextLength: 8192
+  memFractionStatic: 0.85         # share of GPU memory for weights + KV cache
+  maxTotalTokens: null            # let SGLang size the pool from GPU memory
+  shmSize: 8Gi
+  modelCache:
+    type: pvc
+  resources:
+    requests: {cpu: "2", memory: 8Gi}
+    limits: {memory: 16Gi, nvidia.com/gpu: 1}
+  tolerations:
+    - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
