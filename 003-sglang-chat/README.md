@@ -1,15 +1,16 @@
 # 003: Serving the same chat app with SGLang, and benchmarking it against vLLM
 
 Project [002](../002-self-hosted-llm-chat) served a chat app with **vLLM**. This project swaps the
-engine for **[SGLang](https://github.com/sgl-project/sglang)** and keeps everything else: the same
-model, the same Streamlit UI image (unchanged), and the same Podman → Compose → Helm path. A
+engine for **[SGLang](https://github.com/sgl-project/sglang)** and keeps the rest: the same model
+and the same Podman → Compose → Helm path. It has its own restyled chat UI, **SGLang Chat**. A
 small benchmark tool then compares the two engines on the same hardware.
 
-Swapping the engine without touching the UI works because both expose an **OpenAI-compatible
-API**: the UI only calls `/health`, `/v1/models` and `/v1/chat/completions`.
+Swapping the engine works because both expose an **OpenAI-compatible API**. Project 002's UI ran
+against SGLang without a single change; this project's UI uses the same three calls (`/health`,
+`/v1/models`, `/v1/chat/completions`) and works against vLLM too.
 
 ```
- browser ──► ui (Streamlit, from 002) ──► sglang :30000  ── OpenAI API ──  same calls as vLLM :8000
+ browser ──► ui (SGLang Chat, :8501) ──► sglang :30000  ── OpenAI API ──  same calls as vLLM :8000
                                            │
                                  model cache (Hugging Face)
 ```
@@ -17,6 +18,7 @@ API**: the UI only calls `/health`, `/v1/models` and `/v1/chat/completions`.
 ## Contents
 
 - [Why SGLang](#why-sglang)
+- [The chat UI](#the-chat-ui)
 - [Results: SGLang vs vLLM](#results-sglang-vs-vllm)
 - [Option A: Podman script](#option-a-podman-script)
 - [Option B: Docker Compose](#option-b-docker-compose)
@@ -44,6 +46,22 @@ cannot reach the Apple GPU. Both publish official arm64 CPU images:
 | Model | Qwen2.5-0.5B-Instruct, float16 | same |
 | API port | 8000 | 30000 |
 | Health endpoint | `/health` | `/health` |
+
+## The chat UI
+
+[`ui/`](ui) is a Streamlit app with a dark, orange-accented theme ([`ui/.streamlit/config.toml`](ui/.streamlit/config.toml)):
+
+- **A header card** shows live status and what is serving the model, e.g.
+  `● Online · SGLang 1.0.0 · Qwen2.5-0.5B-Instruct · CPU · float16 · 4k context · 32k KV pool`.
+  The UI reads SGLang's `/server_info` for these details. Pointed at vLLM, it detects the engine
+  through `/version` instead.
+- **An empty state** with clickable example prompts, so a new chat starts with one click.
+- **Stats under every reply**: tokens, tokens/s and time to first token, measured from the stream.
+- **A sidebar in sections**: Connection (status, endpoint, refresh), Generation (model,
+  temperature, max tokens, system prompt), and Session (message count, new chat).
+
+It's configured with the same environment variables as project 002's UI: `LLM_API_URL`,
+`LLM_API_KEY` and `SYSTEM_PROMPT`. The image is `localhost/sglang-chat-ui:0.1.0`.
 
 ## Results: SGLang vs vLLM
 
@@ -99,8 +117,8 @@ starting UI ...
 UI http://localhost:8501   API http://localhost:30000/v1
 ```
 
-The script reuses project 002's UI image and `hf-cache` volume, so a model downloaded there isn't
-downloaded again. It starts the UI only after SGLang is healthy, and prints the KV pool size
+The script builds the UI image from [`ui/`](ui) if it's missing, and reuses project 002's `hf-cache`
+volume, so a model downloaded there isn't downloaded again. It starts the UI only after SGLang is healthy, and prints the KV pool size
 SGLang actually allocated (see [Lessons learned](#lessons-learned) for why that matters).
 
 ```bash
@@ -113,8 +131,7 @@ before starting this one.
 
 ## Option B: Docker Compose
 
-[`compose.yaml`](compose.yaml) runs the same two services. It builds the UI from
-[`../002-self-hosted-llm-chat/ui`](../002-self-hosted-llm-chat/ui), so keep the two folders side by side.
+[`compose.yaml`](compose.yaml) runs the same two services and builds the UI from [`ui/`](ui).
 
 ```bash
 cd 003-sglang-chat
@@ -141,8 +158,9 @@ and a `helm test`.
 export KUBECONFIG=~/.kube/multipass-kubeadm.yaml     # your cluster
 kubectl config current-context
 
-# Only needed on a cluster without a registry, and only once (project 002 does the same):
-../002-self-hosted-llm-chat/scripts/load-image.sh localhost/llm-chat-ui:0.1.0 k8s-worker1
+# Only needed on a cluster without a registry: build the UI and copy it onto the node.
+podman build -t localhost/sglang-chat-ui:0.1.0 ui
+../002-self-hosted-llm-chat/scripts/load-image.sh localhost/sglang-chat-ui:0.1.0 k8s-worker1
 
 helm upgrade --install sglang-chat chart/sglang-chat \
   --namespace sglang-chat --create-namespace \
@@ -240,8 +258,8 @@ tokens per reply and the comparison is fair.
 
 ## Lessons learned
 
-- **The OpenAI-compatible API makes engines interchangeable.** The UI image from 002 runs against
-  SGLang without a single change, and the same benchmark script measures both.
+- **The OpenAI-compatible API makes engines interchangeable.** Project 002's UI image ran against
+  SGLang without a single change, and the same benchmark script measures both engines.
 - **SGLang sizes its KV pool from memory that is free at startup, and on CPU that is unpredictable.**
   It computes free memory as `cgroup memory.max − memory.current`, and `memory.current` includes the
   page cache of the model files it has just read. The same settings gave pools of 92k, 52k,

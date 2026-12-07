@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run the chat stack with SGLang as the engine, using Podman (or ENGINE=docker).
 #   sglang : official SGLang CPU image, OpenAI-compatible API on :30000
-#   ui     : the Streamlit UI from project 002 (unchanged), on :8501
+#   ui     : the SGLang Chat UI (ui/), on :8501
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -9,7 +9,7 @@ ENGINE="${ENGINE:-podman}"
 NET=sglang-chat
 MODEL="${MODEL:-Qwen/Qwen2.5-0.5B-Instruct}"
 SGLANG_IMAGE="${SGLANG_IMAGE:-docker.io/lmsysorg/sglang:v1.0.0-arm64-cpu}"   # v1.0.0-xeon on Intel/AMD
-UI_IMAGE="${UI_IMAGE:-localhost/llm-chat-ui:0.1.0}"
+UI_IMAGE="${UI_IMAGE:-localhost/sglang-chat-ui:0.1.0}"
 DTYPE="${DTYPE:-float16}"                 # M1 has no BF16; use bfloat16 on CPUs that do
 CONTEXT_LENGTH="${CONTEXT_LENGTH:-4096}"
 MAX_TOTAL_TOKENS="${MAX_TOTAL_TOKENS:-32768}"   # KV cache pool size, in tokens (shared by all requests)
@@ -21,7 +21,7 @@ MEMORY="${MEMORY:-5g}"                    # container limit; SGLang sizes itself
 
 "$ENGINE" network exists "$NET" 2>/dev/null || "$ENGINE" network create "$NET" >/dev/null
 "$ENGINE" volume inspect hf-cache >/dev/null 2>&1 || "$ENGINE" volume create hf-cache >/dev/null
-"$ENGINE" image exists "$UI_IMAGE" 2>/dev/null || "$ENGINE" build -t "$UI_IMAGE" ../002-self-hosted-llm-chat/ui
+"$ENGINE" image exists "$UI_IMAGE" 2>/dev/null || "$ENGINE" build -t "$UI_IMAGE" ui
 
 "$ENGINE" rm -f sglang sglang-ui >/dev/null 2>&1 || true
 

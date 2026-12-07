@@ -1,0 +1,13 @@
+[theme]
+base = "dark"
+primaryColor = "#F97316"              # orange accent
+backgroundColor = "#0B0F17"
+secondaryBackgroundColor = "#141B26"
+textColor = "#E6EAF2"
+font = "sans serif"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+headless = true

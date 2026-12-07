@@ -40,10 +40,10 @@ sglang:
   tolerations: []
   affinity: {}
 
-# -- Streamlit chat UI (the image from project 002, unchanged)
+# -- SGLang Chat UI (ui/ in this project)
 ui:
   image:
-    repository: localhost/llm-chat-ui
+    repository: localhost/sglang-chat-ui
     tag: 0.1.0
     pullPolicy: IfNotPresent
   systemPrompt: "You are a helpful, concise assistant."

@@ -40,8 +40,8 @@ services:
     restart: unless-stopped
 
   ui:
-    build: ../002-self-hosted-llm-chat/ui   # the same UI as project 002, unchanged
-    image: localhost/llm-chat-ui:0.1.0
+    build: ./ui
+    image: localhost/sglang-chat-ui:0.1.0
     environment:
       LLM_API_URL: http://sglang:30000
       SYSTEM_PROMPT: ${SYSTEM_PROMPT:-You are a helpful, concise assistant.}
