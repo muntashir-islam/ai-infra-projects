@@ -5,6 +5,11 @@ engine for **[SGLang](https://github.com/sgl-project/sglang)** and keeps the res
 and the same Podman → Compose → Helm path. It has its own restyled chat UI, **SGLang Chat**. A
 small benchmark tool then compares the two engines on the same hardware.
 
+![SGLang Chat running on Kubernetes](docs/sglang-chat-ui.png)
+
+*SGLang Chat on Kubernetes: the header shows the engine and its settings, and each reply lists
+its token count, speed and time to first token (about 5 tokens/s on a 2-vCPU node).*
+
 Swapping the engine works because both expose an **OpenAI-compatible API**. Project 002's UI ran
 against SGLang without a single change; this project's UI uses the same three calls (`/health`,
 `/v1/models`, `/v1/chat/completions`) and works against vLLM too.
