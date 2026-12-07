@@ -1,0 +1,52 @@
+# -- vLLM inference server (OpenAI-compatible API on port 8000)
+vllm:
+  image:
+    repository: docker.io/vllm/vllm-openai-cpu
+    tag: v0.34.0-arm64            # v0.34.0-x86_64 on Intel/AMD nodes; vllm/vllm-openai on NVIDIA GPUs
+    pullPolicy: IfNotPresent
+  model: Qwen/Qwen2.5-0.5B-Instruct
+  # float16 on CPUs without BF16 (e.g. Apple M1); bfloat16 on Graviton 3+, Apple M2+, recent Xeon
+  dtype: float16
+  maxModelLen: 4096
+  kvCacheGiB: 1                   # VLLM_CPU_KVCACHE_SPACE: memory reserved for the KV cache
+  extraArgs: []                   # e.g. ["--max-num-seqs", "4"]
+  # Optional bearer token required by the API. Either set a value (a Secret is created)
+  # or reference an existing Secret with key "api-key".
+  apiKey: ""
+  existingApiKeySecret: ""
+  # Optional Hugging Face token for gated models / higher rate limits (existing Secret, key "token").
+  hfTokenSecret: ""
+  shmSize: 1Gi
+  modelCache:
+    type: emptyDir                # emptyDir | hostPath | pvc
+    hostPath: /var/lib/llm-chat/hf-cache
+    pvc:
+      size: 10Gi
+      storageClassName: ""        # "" = cluster default
+      accessMode: ReadWriteOnce
+  resources:
+    requests: {cpu: "1", memory: 4Gi}
+    limits: {memory: 6Gi}         # no CPU limit: throttling hurts token latency
+  startupProbe:                   # model download + compile warm-up can take minutes
+    periodSeconds: 10
+    failureThreshold: 90          # 15 minutes
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -- Streamlit chat UI
+ui:
+  image:
+    repository: localhost/llm-chat-ui
+    tag: 0.1.0
+    pullPolicy: IfNotPresent
+  systemPrompt: "You are a helpful, concise assistant."
+  service:
+    type: NodePort
+    port: 80
+    nodePort: 30851               # leave empty to let Kubernetes pick
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
+  nodeSelector: {}
+  tolerations: []

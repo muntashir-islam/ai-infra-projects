@@ -1,0 +1,102 @@
+{{- $sel := dict "root" . "component" "vllm" -}}
+{{- $apiKeySecret := include "llm-chat.apiKeySecret" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "llm-chat.fullname" . }}-vllm
+  labels: {{- include "llm-chat.labels" . | nindent 4 }}
+    app.kubernetes.io/component: vllm
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # one model replica at a time: a rolling update would need 2x the memory
+  selector:
+    matchLabels: {{- include "llm-chat.selector" $sel | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "llm-chat.selector" $sel | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: vllm
+          image: "{{ .Values.vllm.image.repository }}:{{ .Values.vllm.image.tag }}"
+          imagePullPolicy: {{ .Values.vllm.image.pullPolicy }}
+          # The image's entrypoint is `vllm serve`; these are its arguments.
+          args:
+            - --model={{ .Values.vllm.model }}
+            - --served-model-name={{ .Values.vllm.model }}
+            - --dtype={{ .Values.vllm.dtype }}
+            - --max-model-len={{ .Values.vllm.maxModelLen }}
+            - --host=0.0.0.0
+            - --port=8000
+            {{- range .Values.vllm.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            - name: VLLM_CPU_KVCACHE_SPACE
+              value: {{ .Values.vllm.kvCacheGiB | quote }}
+            {{- if $apiKeySecret }}
+            - name: VLLM_API_KEY
+              valueFrom:
+                secretKeyRef: {name: {{ $apiKeySecret }}, key: api-key}
+            {{- end }}
+            {{- if .Values.vllm.hfTokenSecret }}
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef: {name: {{ .Values.vllm.hfTokenSecret }}, key: token}
+            {{- end }}
+          ports:
+            - {name: http, containerPort: 8000}
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: {{ .Values.vllm.startupProbe.periodSeconds }}
+            failureThreshold: {{ .Values.vllm.startupProbe.failureThreshold }}
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources: {{- toYaml .Values.vllm.resources | nindent 12 }}
+          volumeMounts:
+            - {name: model-cache, mountPath: /root/.cache/huggingface}
+            - {name: shm, mountPath: /dev/shm}
+      volumes:
+        - name: model-cache
+          {{- if eq .Values.vllm.modelCache.type "pvc" }}
+          persistentVolumeClaim:
+            claimName: {{ include "llm-chat.fullname" . }}-model-cache
+          {{- else if eq .Values.vllm.modelCache.type "hostPath" }}
+          hostPath:
+            path: {{ .Values.vllm.modelCache.hostPath }}
+            type: DirectoryOrCreate
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: shm
+          emptyDir: {medium: Memory, sizeLimit: {{ .Values.vllm.shmSize }}}
+      {{- with .Values.vllm.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.vllm.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.vllm.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "llm-chat.fullname" . }}-vllm
+  labels: {{- include "llm-chat.labels" . | nindent 4 }}
+    app.kubernetes.io/component: vllm
+spec:
+  type: ClusterIP
+  selector: {{- include "llm-chat.selector" $sel | nindent 4 }}
+  ports:
+    - {name: http, port: 8000, targetPort: http}

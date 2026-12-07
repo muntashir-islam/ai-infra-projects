@@ -1,0 +1,7 @@
+apiVersion: v2
+name: llm-chat
+description: Self-hosted LLM chat - vLLM (OpenAI-compatible API) plus a Streamlit UI
+type: application
+version: 0.1.0
+appVersion: "0.34.0"   # vLLM version
+keywords: [vllm, llm, streamlit, openai-api]

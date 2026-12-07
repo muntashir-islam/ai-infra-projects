@@ -1,0 +1,17 @@
+{{- if eq .Values.vllm.modelCache.type "pvc" }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "llm-chat.fullname" . }}-model-cache
+  labels: {{- include "llm-chat.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep   # keep downloaded models across uninstalls
+spec:
+  accessModes: [{{ .Values.vllm.modelCache.pvc.accessMode }}]
+  {{- with .Values.vllm.modelCache.pvc.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.vllm.modelCache.pvc.size }}
+{{- end }}

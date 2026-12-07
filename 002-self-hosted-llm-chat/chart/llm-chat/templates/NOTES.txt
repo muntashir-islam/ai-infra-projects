@@ -1,0 +1,15 @@
+vLLM is loading {{ .Values.vllm.model }}; the first start downloads the model and warms up
+(a few minutes on CPU). Watch it with:
+
+  kubectl -n {{ .Release.Namespace }} logs -f deploy/{{ include "llm-chat.fullname" . }}-vllm
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "llm-chat.fullname" . }}-vllm --timeout=15m
+
+{{- if eq .Values.ui.service.type "NodePort" }}
+
+Chat UI: http://<node-ip>:{{ .Values.ui.service.nodePort | default "<nodePort>" }}
+{{- else }}
+
+Chat UI: kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "llm-chat.fullname" . }}-ui 8501:{{ .Values.ui.service.port }}
+{{- end }}
+API (in-cluster): {{ include "llm-chat.vllmUrl" . }}/v1
+Smoke test:       helm test {{ .Release.Name }} -n {{ .Release.Namespace }}

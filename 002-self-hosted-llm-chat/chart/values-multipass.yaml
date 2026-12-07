@@ -1,0 +1,10 @@
+# Overrides for the local multipass kubeadm cluster (2 arm64 nodes, CRI-O, no StorageClass,
+# no registry). vLLM is pinned to the 8 GiB worker and caches models on its disk.
+vllm:
+  nodeSelector:
+    kubernetes.io/hostname: k8s-worker1
+  modelCache:
+    type: hostPath
+ui:
+  nodeSelector:
+    kubernetes.io/hostname: k8s-worker1   # the UI image was loaded only onto this node
