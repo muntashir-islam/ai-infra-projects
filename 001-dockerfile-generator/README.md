@@ -18,11 +18,42 @@ already failed, the conversation restarts with a list of what failed and a highe
 ollama pull qwen2.5-coder:7b          # ~4.7 GB at Q4; fits easily in 32 GB unified memory
 podman machine start                  # or Docker; the tool uses whichever is on PATH
 python3 dockergen.py examples/flask-api --smoke
-python3 dockergen.py path/to/project -o Dockerfile.ai --smoke -n 6
+python3 dockergen.py path/to/project -o Dockerfile.ai --smoke
 python3 dockergen.py path/to/project --print-context   # see exactly what the model is sent
 ```
 
-Standard library only (Python 3.9+). Options: `--model`, `--host`, `--no-build`, `--engine`, `--force`.
+Standard library only (Python 3.9+). Options: `--model`, `--host`, `--no-build`, `--engine`, `--force`, `-n` (attempts, default 6).
+
+## Add a new project: no Dockerfile needed
+
+Add any project under `examples/` (or point the tool at a project anywhere on disk) and the
+local model writes the Dockerfile for it. There are no per-language templates: the tool sends the
+project's manifest and entry point to Ollama, and the model works out the base image, build
+steps and start command. For example, the Go project in [`examples/go-api`](examples/go-api) is
+just two files:
+
+```
+examples/go-api/
+├── go.mod      ← module name and Go version
+└── main.go     ← HTTP server on :8080
+```
+
+```bash
+python3 dockergen.py examples/go-api --smoke
+```
+
+For best results, give the project:
+
+- **A manifest** the tool recognizes: `go.mod`, `requirements.txt`, `pyproject.toml`,
+  `package.json`, `Cargo.toml`, `pom.xml`, `build.gradle`, `Gemfile`, `composer.json` and others.
+  A lockfile (`go.sum`, `package-lock.json`, ...) is noticed too, so the model can use it.
+- **A clearly named entry file**, e.g. `main.go`, `app.py`, `server.js` or `index.ts`. The
+  model reads it to find the port and the start command.
+- **A pinned runtime version** where the ecosystem has one, e.g. the `go` line in `go.mod`,
+  `.python-version` or `engines` in `package.json`.
+
+Use `--print-context` to check what the model will see before generating. Always review the
+result: the model can get a build working that still isn't a good image.
 
 ## Results on the examples (qwen2.5-coder:7b, M1 Max)
 
@@ -31,6 +62,7 @@ Standard library only (Python 3.9+). Options: `--model`, `--host`, `--no-build`,
 | `flask-api` | 1 | `python:3.12-slim`, gunicorn, non-root, 164 MB. An earlier run passed but installed `build-essential` for nothing (489 MB): a passing build does not mean a good Dockerfile. |
 | `node-api` | 1 | `node:22-slim`, `npm ci`, non-root, 258 MB. |
 | `ts-api` | 2 | Attempt 1 was rejected by lint before building (`tsconfig.json` not copied; `--only=production` in the build stage). |
+| `go-api` | - | Not run yet. The lint has no Go-specific checks, so Go mistakes (old `golang` tag, missing `CGO_ENABLED=0` for a `scratch` image) are only caught by the build and smoke test. |
 
 What made the 7B model reliable, in order of impact:
 

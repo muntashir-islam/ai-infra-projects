@@ -8,7 +8,7 @@ experiments; the ones that grow up may move to a repository of their own.
 
 | # | Project | What it does | Stack |
 |---|---------|--------------|-------|
-| 001 | [Dockerfile generator](001-dockerfile-generator/) | Generates a Dockerfile for a project with a local LLM, then lints, builds and smoke-tests it, feeding every failure back to the model until it works. | Python, Ollama, Podman/Docker |
+| 001 | [Dockerfile generator](001-dockerfile-generator/) | Generates a Dockerfile for any project (Python, Node, TypeScript, Go, ...) with a local LLM, then lints, builds and smoke-tests it, feeding every failure back to the model until it works. | Python, Ollama, Podman/Docker |
 
 ## Running the projects
 
