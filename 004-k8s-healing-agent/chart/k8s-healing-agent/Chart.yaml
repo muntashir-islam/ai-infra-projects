@@ -1,0 +1,7 @@
+apiVersion: v2
+name: k8s-healing-agent
+description: An LLM agent (Ollama, in-cluster) that diagnoses and fixes failing pods in one namespace
+type: application
+version: 0.2.1
+appVersion: "0.2.1"
+keywords: [ollama, llm, agent, sre, self-healing]

@@ -1,0 +1,91 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+  labels: {{- include "agent.labels" . | nindent 4 }}
+    app.kubernetes.io/name: ollama
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: ollama, app.kubernetes.io/instance: {{ .Release.Name }}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: ollama, app.kubernetes.io/instance: {{ .Release.Name }}}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: ollama
+          image: "{{ .Values.ollama.image.repository }}:{{ .Values.ollama.image.tag }}"
+          imagePullPolicy: {{ .Values.ollama.image.pullPolicy }}
+          # Start the server, pull the model if it isn't cached yet, keep serving.
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              ollama serve &
+              until ollama list >/dev/null 2>&1; do sleep 1; done
+              ollama pull "$MODEL"
+              wait
+          env:
+            - {name: MODEL, value: {{ .Values.ollama.model | quote }}}
+            - {name: OLLAMA_HOST, value: "0.0.0.0:11434"}
+            - {name: OLLAMA_KEEP_ALIVE, value: "-1"}          # keep the model loaded
+            - {name: OLLAMA_NUM_PARALLEL, value: "1"}
+            - {name: OLLAMA_MAX_LOADED_MODELS, value: "1"}
+            - {name: OLLAMA_CONTEXT_LENGTH, value: {{ .Values.ollama.contextLength | quote }}}
+          ports:
+            - {name: http, containerPort: 11434}
+          startupProbe:                 # the first start downloads ~4.7 GB
+            exec: {command: ["/bin/sh", "-c", "ollama list | grep -q \"^$MODEL\""]}
+            periodSeconds: 10
+            failureThreshold: 180
+          readinessProbe:
+            exec: {command: ["/bin/sh", "-c", "ollama list | grep -q \"^$MODEL\""]}
+            periodSeconds: 20
+            timeoutSeconds: 10
+          livenessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources: {{- toYaml .Values.ollama.resources | nindent 12 }}
+          volumeMounts:
+            - {name: models, mountPath: /root/.ollama}
+      volumes:
+        - name: models
+          {{- if eq .Values.ollama.modelCache.type "pvc" }}
+          persistentVolumeClaim: {claimName: ollama-models}
+          {{- else if eq .Values.ollama.modelCache.type "hostPath" }}
+          hostPath: {path: {{ .Values.ollama.modelCache.hostPath }}, type: DirectoryOrCreate}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+      {{- with .Values.ollama.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.ollama.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  labels: {{- include "agent.labels" . | nindent 4 }}
+spec:
+  selector: {app.kubernetes.io/name: ollama, app.kubernetes.io/instance: {{ .Release.Name }}}
+  ports:
+    - {name: http, port: 11434, targetPort: http}
+{{- if eq .Values.ollama.modelCache.type "pvc" }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ollama-models
+  annotations: {helm.sh/resource-policy: keep}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.ollama.modelCache.pvc.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources: {requests: {storage: {{ .Values.ollama.modelCache.pvc.size }}}}
+{{- end }}

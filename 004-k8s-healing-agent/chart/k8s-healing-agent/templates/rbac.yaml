@@ -1,0 +1,49 @@
+{{- if .Values.createTargetNamespace }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Values.targetNamespace }}
+  labels: {{- include "agent.labels" . | nindent 4 }}
+  annotations: {helm.sh/resource-policy: keep}   # never delete the workloads' namespace on uninstall
+---
+{{- end }}
+# Everything the agent may do, in the target namespace only. No ClusterRole, no Secrets,
+# no deleting Deployments: the worst it can do is change a Deployment's pod template or
+# delete a pod (which its ReplicaSet recreates).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: healing-agent
+  namespace: {{ .Values.targetNamespace }}
+  labels: {{- include "agent.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch, delete]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [get, list, watch, create]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: healing-agent
+  namespace: {{ .Values.targetNamespace }}
+  labels: {{- include "agent.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: healing-agent
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: healing-agent

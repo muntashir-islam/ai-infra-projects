@@ -1,0 +1,25 @@
+# Scenario 3: the liveness probe checks /healthz, which this nginx doesn't serve (404), so the
+# kubelet keeps killing a perfectly healthy container. Expected fix: point the probe at "/".
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+  labels: {app: api-gateway}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: api-gateway}}
+  template:
+    metadata: {labels: {app: api-gateway}}
+    spec:
+      containers:
+        - name: gateway
+          image: docker.io/library/nginx:1.27-alpine
+          ports: [{containerPort: 80}]
+          livenessProbe:
+            httpGet: {path: /healthz, port: 80}
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            failureThreshold: 2
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 64Mi}

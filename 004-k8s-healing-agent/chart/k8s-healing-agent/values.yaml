@@ -1,0 +1,38 @@
+# Namespace the agent watches and is allowed to change. It gets a Role there and nothing else.
+targetNamespace: demo-apps
+createTargetNamespace: true
+
+agent:
+  image:
+    repository: localhost/k8s-healing-agent
+    tag: 0.2.1
+    pullPolicy: IfNotPresent
+  mode: auto                # auto: apply fixes | dry-run: only propose (server-side dry-run)
+  pollSeconds: 15
+  pendingGraceSeconds: 60   # how long a pod may stay Pending before it counts as a problem
+  verifySeconds: 180        # how long to wait for a fixed rollout to become healthy
+  maxAttempts: 3            # fixes per Deployment before escalating to a human
+  minConfidence: 0.5        # below this the agent escalates instead of acting
+  maxMemory: 2Gi            # hard caps for resource changes the model may propose
+  maxCpu: "2"
+  resources:
+    requests: {cpu: 50m, memory: 96Mi}
+    limits: {memory: 256Mi}
+  nodeSelector: {}
+
+ollama:
+  image:
+    repository: docker.io/ollama/ollama
+    tag: 0.40.21
+    pullPolicy: IfNotPresent
+  model: qwen2.5:7b         # pulled on first start (~4.7 GB, 4-bit quantized)
+  contextLength: 8192
+  modelCache:
+    type: hostPath          # hostPath | pvc | emptyDir
+    hostPath: /var/lib/ollama
+    pvc: {size: 20Gi, storageClassName: ""}
+  resources:
+    requests: {cpu: "2", memory: 5Gi}
+    limits: {memory: 6656Mi}   # 7B Q4 weights ~4.7 GB + KV cache for 8k context + buffers
+  nodeSelector: {}
+  tolerations: []

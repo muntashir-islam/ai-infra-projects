@@ -1,0 +1,20 @@
+# Scenario 5: requests 16 CPUs on a cluster whose biggest node has 4 -> Pending forever
+# (FailedScheduling: Insufficient cpu). Expected fix: lower the CPU request.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: batch-analytics
+  labels: {app: batch-analytics}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: batch-analytics}}
+  template:
+    metadata: {labels: {app: batch-analytics}}
+    spec:
+      containers:
+        - name: job
+          image: docker.io/library/python:3.13-alpine
+          command: ["python", "-c", "import time; print('analytics worker up', flush=True); time.sleep(10**9)"]
+          resources:
+            requests: {cpu: "16", memory: 64Mi}
+            limits: {memory: 128Mi}

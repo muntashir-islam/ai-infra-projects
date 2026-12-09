@@ -1,0 +1,8 @@
+# Local multipass kubeadm cluster: Ollama needs the 8 GiB / 4 vCPU worker; models are cached
+# on that node's disk (no StorageClass). The agent image was loaded onto the worker only.
+ollama:
+  nodeSelector:
+    kubernetes.io/hostname: k8s-worker1
+agent:
+  nodeSelector:
+    kubernetes.io/hostname: k8s-worker1
